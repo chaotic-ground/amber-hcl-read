@@ -28,26 +28,6 @@ main {
 }
 ```
 
-| Function | Returns |
-| --- | --- |
-| `hcl_parse(doc)` | The index of `doc`; fails with status 2 on a syntax error |
-| `hcl_parse_file(path)` | The index of the file at `path` |
-| `hcl_type(index, path)` | `block`, `string`, `number`, `bool`, `null`, `list`, `object` or `expr`; `body` for `""` |
-| `hcl_has(index, path)` | Whether there is a value or block at `path` |
-| `hcl_get(index, path)` | The value at `path`: strings decoded, other expressions as written |
-| `hcl_get_int(index, path)` | The whole number at `path` |
-| `hcl_get_num(index, path)` | The number at `path` |
-| `hcl_get_bool(index, path)` | The boolean at `path` |
-| `hcl_blocks(index, path, type)` | The paths of the blocks of `type` (any if `""`) in the body at `path` |
-| `hcl_labels(index, path)` | The labels of the block at `path` |
-| `hcl_keys(index, path)` | The attribute names of a block, or the keys of an object |
-| `hcl_items(index, path)` | The paths of the items of a list |
-| `hcl_values(index, path)` | The values of the items of a list, as `hcl_get` gives them |
-| `hcl_len(index, path)` | The length of a list, or the number of keys or attributes |
-| `hcl_source(doc, index, path)` | The text of a block, attribute or value as written in `doc` |
-
-The functions fail with status 1 if nothing is at `path` and 4 if it is of another kind.
-
 ## Paths
 
 A path starts from the document body and chains:
@@ -66,6 +46,142 @@ A block that is the only one with its type and labels has no `[n]`.
 Strings, heredocs, numbers, booleans, `null`, lists and objects are read as values.
 Anything else, such as `var.ami`, `max(1, 2)`, a `for` expression or a string with `${…}`,
 is kept as an `expr` and `hcl_get` returns its text as written.
+
+## Functions
+
+The functions fail with status 1 if nothing is at `path` and 4 if it is of another kind.
+This list is generated from the doc comments by `scripts/docs.sh`, which runs `amber docs`.
+
+<!-- docs start -->
+
+### `hcl_parse`
+
+```ab
+pub fun hcl_parse(doc: Text): Text?
+```
+
+Parses HCL `doc` into an index for the other functions. Fails with status 2 on a syntax
+error, after printing the line and the problem to stderr.
+
+### `hcl_parse_file`
+
+```ab
+pub fun hcl_parse_file(path: Text): Text?
+```
+
+Reads and parses the HCL file at `path`.
+
+### `hcl_blocks`
+
+```ab
+pub fun hcl_blocks(index: Text, path: Text, kind: Text): [Text]?
+```
+
+Returns the paths of the blocks of type `kind` in the body at `path` ("" for the document),
+in document order. An empty `kind` matches every type.
+
+### `hcl_get`
+
+```ab
+pub fun hcl_get(index: Text, path: Text): Text?
+```
+
+Returns the value at `path`: strings decoded, numbers and booleans as written, `null`,
+and other expressions as their source text. Fails for blocks, lists and objects.
+
+### `hcl_get_bool`
+
+```ab
+pub fun hcl_get_bool(index: Text, path: Text): Bool?
+```
+
+Returns the boolean at `path`. Fails if it is not one.
+
+### `hcl_get_int`
+
+```ab
+pub fun hcl_get_int(index: Text, path: Text): Int?
+```
+
+Returns the whole number at `path`. Fails if it is not one.
+
+### `hcl_get_num`
+
+```ab
+pub fun hcl_get_num(index: Text, path: Text): Num?
+```
+
+Returns the number at `path`. Fails if it is not one.
+
+### `hcl_has`
+
+```ab
+pub fun hcl_has(index: Text, path: Text): Bool
+```
+
+Tells whether `index` has a value or block at `path`.
+
+### `hcl_items`
+
+```ab
+pub fun hcl_items(index: Text, path: Text): [Text]?
+```
+
+Returns the paths of the items of the list at `path`.
+
+### `hcl_keys`
+
+```ab
+pub fun hcl_keys(index: Text, path: Text): [Text]?
+```
+
+Returns the attribute names of the block at `path`, or the keys of the object at `path`.
+
+### `hcl_labels`
+
+```ab
+pub fun hcl_labels(index: Text, path: Text): [Text]?
+```
+
+Returns the labels of the block at `path`.
+
+### `hcl_len`
+
+```ab
+pub fun hcl_len(index: Text, path: Text): Int?
+```
+
+Returns the number of items of the list, keys of the object, or attributes of the block
+at `path`.
+
+### `hcl_source`
+
+```ab
+pub fun hcl_source(doc: Text, index: Text, path: Text): Text?
+```
+
+Returns the source text of the block, attribute or value at `path` in `doc`, as written.
+An attribute's text runs from its name to the end of its value.
+
+### `hcl_type`
+
+```ab
+pub fun hcl_type(index: Text, path: Text): Text?
+```
+
+Returns the kind of the value at `path`: block, string, number, bool, null, list, object
+or expr (any other expression). The empty path is the whole document, of kind body.
+
+### `hcl_values`
+
+```ab
+pub fun hcl_values(index: Text, path: Text): [Text]?
+```
+
+Returns the values of the items of the list at `path`, as `hcl_get` does.
+Fails if an item is a list or an object.
+
+<!-- docs end -->
 
 ## License
 
