@@ -1,8 +1,5 @@
-# Parses HCL native syntax from stdin into the index that src/query.awk reads.
-# Each index line is: path TAB kind TAB start TAB end TAB value TAB parent.
-# Kinds: block (value: type), label, attribute (value: name), string, number, bool,
-# null, list and object (value: length), expr (value: source text).
-# start and end are 1-based byte offsets of the source text. Exits 2 on a syntax error.
+# Parses HCL native syntax from stdin into an index, exiting 2 on a syntax error. Each line holds the
+# path, kind, start and end byte offsets, value (a block's type, a list's length) and parent path.
 BEGIN {
     hex = "0123456789abcdef"
     # HCL text does not hold a raw U+0001, so the whole input is one record.
