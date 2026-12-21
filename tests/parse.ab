@@ -17,7 +17,18 @@ test "hcl_parse_file parses the fixtures" {
 }
 
 test "hcl_parse rejects invalid HCL" {
-    for bad in ["a = \{", "a =", "a = 1 b = 2", "\"x\" = 1", "a \{", "}", "a = \"open", "a \"$\{x}\" \{}", "a = <<EOT\nno end\n"] {
+    const invalid = [
+        "a = \{",
+        "a =",
+        "a = 1 b = 2",
+        "\"x\" = 1",
+        "a \{",
+        "}",
+        "a = \"open",
+        "a \"$\{x}\" \{}",
+        "a = <<EOT\nno end\n",
+    ]
+    for bad in invalid {
         assert(not parses(bad))?
     }
     assert(parses(""))?
