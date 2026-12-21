@@ -66,7 +66,15 @@ test "hcl_get returns other expressions as written" {
 
 test "hcl_get fails on missing paths and containers" {
     const index = config()
-    for path in ["{web}.missing", web, "{web}.tags", "{web}.mixed", ".locals.multi[2]", ".nope"] {
+    const paths = [
+        "{web}.missing",
+        web,
+        "{web}.tags",
+        "{web}.mixed",
+        ".locals.multi[2]",
+        ".nope",
+    ]
+    for path in paths {
         assert_eq(get(index, path), "<failed>")?
     }
 }
