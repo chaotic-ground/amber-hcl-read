@@ -1,1 +1,3 @@
 pub import { hcl_parse, hcl_parse_file } from "./src/parse.ab"
+pub import { hcl_type, hcl_has, hcl_get, hcl_get_int, hcl_get_num, hcl_get_bool } from "./src/read.ab"
+pub import { hcl_blocks, hcl_labels, hcl_keys, hcl_items, hcl_values, hcl_len, hcl_source } from "./src/read.ab"

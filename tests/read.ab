@@ -1,0 +1,130 @@
+import { assert, assert_eq } from "std/test"
+import { file_read } from "std/fs"
+import { hcl_parse, hcl_parse_file, hcl_type, hcl_has, hcl_get } from "../hcl_read.ab"
+import { hcl_get_int, hcl_get_num, hcl_get_bool } from "../hcl_read.ab"
+import { hcl_blocks, hcl_labels, hcl_keys, hcl_items, hcl_values, hcl_len, hcl_source } from "../hcl_read.ab"
+
+const web = ".resource[\"aws_instance\"][\"web\"]"
+const http = ".provider[\"registry.opentofu.org/hashicorp/http\"]"
+
+fun config(): Text {
+    return trust hcl_parse_file("tests/fixtures/config.hcl")
+}
+
+fun get(index: Text, path: Text): Text {
+    return hcl_get(index, path) failed {
+        return "<failed>"
+    }
+}
+
+test "hcl_blocks lists blocks in document order" {
+    const index = trust hcl_parse_file("tests/fixtures/lock.hcl")
+    assert_eq(trust hcl_blocks(index, "", "provider"), [http, ".provider[\"registry.opentofu.org/integrations/github\"]"])?
+    assert_eq(len(trust hcl_blocks(index, "", "module")), 0)?
+    assert_eq(trust hcl_blocks(config(), "", ""), [web, ".locals", ".terraform"])?
+    assert_eq(trust hcl_blocks(config(), web, "ingress"), ["{web}.ingress[0]", "{web}.ingress[1]"])?
+}
+
+test "hcl_labels returns the block labels" {
+    const index = trust hcl_parse_file("tests/fixtures/lock.hcl")
+    assert_eq(trust hcl_labels(index, http), ["registry.opentofu.org/hashicorp/http"])?
+    assert_eq(trust hcl_labels(config(), web), ["aws_instance", "web"])?
+    assert_eq(len(trust hcl_labels(config(), ".locals")), 0)?
+}
+
+test "hcl_get reads literals and decodes strings" {
+    const index = config()
+    assert_eq(get(index, "{web}.count"), "2")?
+    assert_eq(get(index, "{web}.ratio"), "-1.5e3")?
+    assert_eq(get(index, "{web}.on"), "true")?
+    assert_eq(get(index, "{web}.none"), "null")?
+    assert_eq(get(index, "{web}.tags.Name"), "web")?
+    assert_eq(get(index, "{web}.tags[\"a b\"]"), "c")?
+    assert_eq(get(index, "{web}.tags.nested.deep"), "1")?
+    assert_eq(get(index, "{web}.tags[\"q\\\"\\\\\\n\"]"), "5")?
+    assert_eq(get(index, "{web}.esc"), "a\tbé \"q\" \\ $\{lit} %\{lit}")?
+    assert_eq(get(index, "{web}.ingress[1].cidr[1]"), "::/0")?
+    assert_eq(get(index, ".terraform.required_providers.github.source"), "integrations/github")?
+}
+
+test "hcl_get reads heredocs" {
+    const index = config()
+    assert_eq(get(index, "{web}.plain"), "hello\n")?
+    assert_eq(get(index, "{web}.user_data"), "#!/bin/sh\n  echo hi\n")?
+}
+
+test "hcl_get returns other expressions as written" {
+    const index = config()
+    assert_eq(get(index, "{web}.ami"), "var.ami")?
+    assert_eq(get(index, "{web}.cond"), "var.a ? \"x\" : \"y\"")?
+    assert_eq(get(index, "{web}.each"), "[for x in var.l : upper(x)]")?
+    assert_eq(get(index, "{web}.call"), "max(1, 2)")?
+    assert_eq(get(index, "{web}.sum"), "1 + 2")?
+    assert_eq(get(index, "{web}.tpl"), "\"hi $\{var.name}!\"")?
+    assert_eq(get(index, "{web}.shell"), "<<EOT\necho $\{var.x}\nEOT")?
+}
+
+test "hcl_get fails on missing paths and containers" {
+    const index = config()
+    for path in ["{web}.missing", web, "{web}.tags", "{web}.mixed", ".locals.multi[2]", ".nope"] {
+        assert_eq(get(index, path), "<failed>")?
+    }
+}
+
+test "hcl_type names the kind" {
+    const index = config()
+    assert_eq(trust hcl_type(index, ""), "body")?
+    assert_eq(trust hcl_type(index, web), "block")?
+    assert_eq(trust hcl_type(index, "{web}.esc"), "string")?
+    assert_eq(trust hcl_type(index, "{web}.plain"), "string")?
+    assert_eq(trust hcl_type(index, "{web}.count"), "number")?
+    assert_eq(trust hcl_type(index, "{web}.off"), "bool")?
+    assert_eq(trust hcl_type(index, "{web}.none"), "null")?
+    assert_eq(trust hcl_type(index, "{web}.mixed"), "list")?
+    assert_eq(trust hcl_type(index, "{web}.mixed[3]"), "object")?
+    assert_eq(trust hcl_type(index, "{web}.tpl"), "expr")?
+    assert(hcl_has(index, "{web}.mixed[2][0]"))?
+    assert(not hcl_has(index, "{web}.mixed[4]"))?
+}
+
+test "typed readers check the kind" {
+    const index = config()
+    assert_eq(trust hcl_get_int(index, "{web}.count"), 2)?
+    assert_eq(trust hcl_get_num(index, "{web}.ratio"), -1500)?
+    assert(trust hcl_get_bool(index, "{web}.on"))?
+    assert(not trust hcl_get_bool(index, "{web}.off"))?
+    let failures = 0
+    hcl_get_int(index, "{web}.esc") failed {
+        failures += 1
+    }
+    hcl_get_bool(index, "{web}.count") failed {
+        failures += 1
+    }
+    assert_eq(failures, 2)?
+}
+
+test "lists, objects and block bodies" {
+    const index = config()
+    assert_eq(trust hcl_values(index, "{web}.ingress[1].cidr"), ["0.0.0.0/0", "::/0"])?
+    assert_eq(trust hcl_values(index, ".locals.multi"), ["a", "b"])?
+    assert_eq(trust hcl_items(index, ".locals.multi"), [".locals.multi[0]", ".locals.multi[1]"])?
+    assert_eq(trust hcl_len(index, "{web}.mixed"), 4)?
+    assert_eq(trust hcl_len(index, "{web}.tags"), 4)?
+    assert_eq(trust hcl_keys(index, "{web}.tags"), ["Name", "a b", "q\"\\\n", "nested"])?
+    assert_eq(trust hcl_keys(index, ".locals"), ["multi"])?
+    assert_eq(trust hcl_len(index, ".locals"), 1)?
+    let failed_as_expected = false
+    hcl_values(index, "{web}.mixed") failed {
+        failed_as_expected = true
+    }
+    assert(failed_as_expected)?
+}
+
+test "hcl_source returns text as written" {
+    const doc = trust file_read("tests/fixtures/lock.hcl")
+    const index = trust hcl_parse(doc)
+    assert_eq(trust hcl_source(doc, index, "{http}.version"), "version     = \"3.4.5\"")?
+    assert_eq(trust hcl_source(doc, index, "{http}.hashes[1]"), "\"zh:0123\"")?
+    const block = trust hcl_source(doc, index, ".provider[\"registry.opentofu.org/integrations/github\"]")
+    assert_eq(block, "provider \"registry.opentofu.org/integrations/github\" \{\n  version = \"6.6.0\"\n  hashes = [\n    \"h1:def=\",\n  ]\n}")?
+}
