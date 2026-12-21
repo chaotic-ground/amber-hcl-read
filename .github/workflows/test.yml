@@ -33,6 +33,9 @@ jobs:
       - name: Check the embedded awk scripts match src/*.awk
         run: scripts/embed-awk.sh && git diff --exit-code
 
+      - name: Check the README's function list matches the doc comments
+        run: scripts/docs.sh && git diff --exit-code README.md
+
       - name: Check every Amber file compiles
         run: git ls-files -z '*.ab' | xargs -0 -r -n1 amber check
 
