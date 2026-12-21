@@ -1,0 +1,51 @@
+---
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions: {}
+
+# Cancel superseded runs; pushes to main are left to finish, keeping a result per merged commit.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
+
+jobs:
+  amber:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The Amber version lives in .tool-versions, where updatecli moves it.
+      - id: version
+        run: echo "amber=$(awk '$1 == "amber" { print $2 }' .tool-versions)" >> "$GITHUB_OUTPUT"
+
+      - uses: lens0021/setup-amber@8d238a8b042c54dc73f555fa5f25948311f5a126  # v2.3.0
+        with:
+          amber-version: ${{ steps.version.outputs.amber }}
+
+      - name: Check the embedded awk scripts match src/*.awk
+        run: scripts/embed-awk.sh && git diff --exit-code
+
+      - name: Check every Amber file compiles
+        run: git ls-files -z '*.ab' | xargs -0 -r -n1 amber check
+
+      - name: Run the tests with mawk
+        run: amber test .
+
+      # The parser runs on whatever awk is installed, so try the other common ones too.
+      - name: Run the tests with gawk, POSIX gawk and BusyBox awk
+        run: |
+          sudo apt-get install -y -q gawk busybox
+          shim=$(mktemp -d)
+          for awk in gawk 'gawk --posix' 'busybox awk'; do
+            printf '#!/bin/sh\nexec %s "$@"\n' "$awk" > "$shim/awk"
+            chmod +x "$shim/awk"
+            PATH="$shim:$PATH" amber test .
+          done

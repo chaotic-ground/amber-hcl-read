@@ -1,0 +1,12 @@
+import { parse_awk } from "./parse_awk.ab"
+
+/// Parses HCL `doc` into an index for the other functions. Fails with status 2 on a syntax
+/// error, after printing the line and the problem to stderr.
+pub fun hcl_parse(doc: Text): Text? {
+    return $ printf '%s' "{doc}" | LC_ALL=C awk "{parse_awk}" $?
+}
+
+/// Reads and parses the HCL file at `path`.
+pub fun hcl_parse_file(path: Text): Text? {
+    return $ LC_ALL=C awk "{parse_awk}" "{path}" $?
+}
