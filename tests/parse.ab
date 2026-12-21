@@ -1,0 +1,25 @@
+import { assert } from "std/test"
+import { hcl_parse, hcl_parse_file } from "../hcl_read.ab"
+
+fun parses(doc: Text): Bool {
+    hcl_parse(doc) failed {
+        return false
+    }
+    return true
+}
+
+test "hcl_parse_file parses the fixtures" {
+    for file in ["tests/fixtures/lock.hcl", "tests/fixtures/config.hcl"] {
+        hcl_parse_file(file) failed {
+            fail 1
+        }
+    }
+}
+
+test "hcl_parse rejects invalid HCL" {
+    for bad in ["a = \{", "a =", "a = 1 b = 2", "\"x\" = 1", "a \{", "}", "a = \"open", "a \"$\{x}\" \{}", "a = <<EOT\nno end\n"] {
+        assert(not parses(bad))?
+    }
+    assert(parses(""))?
+    assert(parses("# only a comment"))?
+}
