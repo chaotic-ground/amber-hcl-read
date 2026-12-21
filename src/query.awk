@@ -1,7 +1,5 @@
-# Answers one query on an index from src/parse.awk, read from stdin, about ENVIRON["HCL_PATH"].
-# Modes: type, get, len, labels, blocks (of ENVIRON["HCL_TYPE"], or all), keys, items, values,
-# span and decode. Lists of values come one per line, escaped as in the index.
-# Exits 1 if the path is missing and 4 if its value has the wrong kind.
+# Answers one query in `mode` (see END) about ENVIRON["HCL_PATH"] on an index from stdin. Exits 1
+# if the path is missing and 4 if its kind is wrong; lists come one line per item, escaped.
 BEGIN {
     FS = "\t"
     p = ENVIRON["HCL_PATH"]
