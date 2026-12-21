@@ -1,0 +1,6 @@
+# Run `lefthook install` once after cloning to set up the git hooks.
+---
+pre-push:
+  commands:
+    amber-test:
+      run: command -v amber >/dev/null || exit 0; amber test .
