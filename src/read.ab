@@ -1,0 +1,115 @@
+import { slice, split_lines, text_contains, parse_int, parse_num } from "std/text"
+import { query_awk } from "./query_awk.ab"
+
+fun query(index: Text, path: Text, mode: Text, kind: Text): Text? {
+    return $ printf '%s\n' "{index}" | HCL_PATH="{path}" HCL_TYPE="{kind}" LC_ALL=C awk -v mode="{mode}" "{query_awk}" $?
+}
+
+// Output of value queries ends in "." so that trailing newlines survive.
+fun unmark(out: Text): Text {
+    return slice(out, 0, len(out) - 1)
+}
+
+fun decode(line: Text): Text {
+    if not text_contains(line, "\\") {
+        return line
+    }
+    return unmark(trust $ printf '%s' "{line}" | LC_ALL=C awk -v mode=decode "{query_awk}" $)
+}
+
+fun decode_lines(out: Text): [Text] {
+    let result = [Text]
+    for line in split_lines(out) {
+        result += [decode(line)]
+    }
+    return result
+}
+
+/// Returns the kind of the value at `path`: block, string, number, bool, null, list, object
+/// or expr (any other expression). The empty path is the whole document, of kind body.
+pub fun hcl_type(index: Text, path: Text): Text? {
+    return query(index, path, "type", "")?
+}
+
+/// Tells whether `index` has a value or block at `path`.
+pub fun hcl_has(index: Text, path: Text): Bool {
+    query(index, path, "type", "") failed {
+        return false
+    }
+    return true
+}
+
+/// Returns the value at `path`: strings decoded, numbers and booleans as written, `null`,
+/// and other expressions as their source text. Fails for blocks, lists and objects.
+pub fun hcl_get(index: Text, path: Text): Text? {
+    return unmark(query(index, path, "get", "")?)
+}
+
+/// Returns the whole number at `path`. Fails if it is not one.
+pub fun hcl_get_int(index: Text, path: Text): Int? {
+    if hcl_type(index, path)? != "number" {
+        fail 4
+    }
+    return parse_int(hcl_get(index, path)?)?
+}
+
+/// Returns the number at `path`. Fails if it is not one.
+pub fun hcl_get_num(index: Text, path: Text): Num? {
+    if hcl_type(index, path)? != "number" {
+        fail 4
+    }
+    const value = hcl_get(index, path)?
+    // parse_num does not take exponents, so awk writes those out first.
+    if text_contains(value, "e") or text_contains(value, "E") {
+        return parse_num(trust $ awk -v n="{value}" 'BEGIN \{ printf "%.15g", n + 0 }' $)?
+    }
+    return parse_num(value)?
+}
+
+/// Returns the boolean at `path`. Fails if it is not one.
+pub fun hcl_get_bool(index: Text, path: Text): Bool? {
+    if hcl_type(index, path)? != "bool" {
+        fail 4
+    }
+    return hcl_get(index, path)? == "true"
+}
+
+/// Returns the paths of the blocks of type `kind` in the body at `path` ("" for the document),
+/// in document order. An empty `kind` matches every type.
+pub fun hcl_blocks(index: Text, path: Text, kind: Text): [Text]? {
+    return split_lines(query(index, path, "blocks", kind)?)
+}
+
+/// Returns the labels of the block at `path`.
+pub fun hcl_labels(index: Text, path: Text): [Text]? {
+    return decode_lines(query(index, path, "labels", "")?)
+}
+
+/// Returns the attribute names of the block at `path`, or the keys of the object at `path`.
+pub fun hcl_keys(index: Text, path: Text): [Text]? {
+    return decode_lines(query(index, path, "keys", "")?)
+}
+
+/// Returns the paths of the items of the list at `path`.
+pub fun hcl_items(index: Text, path: Text): [Text]? {
+    return split_lines(query(index, path, "items", "")?)
+}
+
+/// Returns the values of the items of the list at `path`, as `hcl_get` does.
+/// Fails if an item is a list or an object.
+pub fun hcl_values(index: Text, path: Text): [Text]? {
+    return decode_lines(query(index, path, "values", "")?)
+}
+
+/// Returns the number of items of the list, keys of the object, or attributes of the block
+/// at `path`.
+pub fun hcl_len(index: Text, path: Text): Int? {
+    return parse_int(query(index, path, "len", "")?)?
+}
+
+/// Returns the source text of the block, attribute or value at `path` in `doc`, as written.
+/// An attribute's text runs from its name to the end of its value.
+pub fun hcl_source(doc: Text, index: Text, path: Text): Text? {
+    const span = query(index, path, "span", "")?
+    return unmark(trust $ printf '%s' "{doc}" | LC_ALL=C awk -v span="{span}" 'BEGIN \{ RS = sprintf("%c", 1); split(span, a, " ") } \{ d = d sep \$0; sep = RS } END \{ printf "%s.", substr(d, a[1], a[2] - a[1] + 1) }' $)
+}
