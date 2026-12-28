@@ -40,7 +40,7 @@ jobs:
       # Named in .tool-versions, where updatecli moves it, instead of asking GitHub for the latest.
       - id: version
         run: echo "rumdl=$(awk '$1 == "rumdl" { print $2 }' .tool-versions)" >> "$GITHUB_OUTPUT"
-      - uses: rvben/rumdl@237760b9734bb27a55594226f9a5aa91eeb33d90  # v0.4.2
+      - uses: rvben/rumdl@205caedb219a954402c061503bf9402bf0d90d8b  # v0.4.3
         with:
           version: ${{ steps.version.outputs.rumdl }}
 
@@ -99,4 +99,4 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0  # the baseline commit must be in the clone
-      - uses: chaotic-ground/no-long-comments@92e547bb52207ba8763a9c96ceda7bb485517f51  # v1.0.1
+      - uses: chaotic-ground/no-long-comments@3ec0aa55b2cbda28aeee333bb6e53fad3eacb273  # v1.0.2
